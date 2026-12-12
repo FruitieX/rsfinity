@@ -134,6 +134,7 @@ export function swapBase(wasm: ManifoldToplevel, target: BinSource, donor: BinSo
  * and enclosed voids. Takes ownership of `m`.
  */
 function cleanUp(wasm: ManifoldToplevel, m: Manifold) {
+  // Each piece from decompose() keeps its enclosed voids as extra shells.
   const shells = m.decompose();
   const largest = Math.max(...shells.map((s) => s.volume()));
   const keep: Manifold[] = [];
@@ -141,21 +142,42 @@ function cleanUp(wasm: ManifoldToplevel, m: Manifold) {
   for (const s of shells) {
     const v = s.volume();
     if (Math.abs(v) < 1e-3) continue; // sliver
-    if (v > 0 && v < largest * 0.02) {
+    if (v < largest * 0.02) {
       dropped++;
       continue;
     }
-    if (v > 0) pieces++;
-    else voids++;
+    pieces++;
+    voids += countSurfaces(s) - 1;
     keep.push(s);
   }
   let solid = m;
   if (keep.length !== shells.length) {
-    solid = wasm.Manifold.compose(keep);
+    solid = wasm.Manifold.union(keep);
     m.delete();
   }
   shells.forEach((s) => s.delete());
   return { solid, pieces, voids, dropped };
+}
+
+/** Count the closed surfaces (outer shell plus one per enclosed void) of a piece. */
+function countSurfaces(m: Manifold): number {
+  const mesh = m.getMesh();
+  const parent = Array.from({ length: mesh.numVert }, (_, i) => i);
+  const find = (i: number): number => {
+    while (parent[i] !== i) i = parent[i] = parent[parent[i]];
+    return i;
+  };
+  const join = (a: number, b: number) => {
+    parent[find(a)] = find(b);
+  };
+  for (let i = 0; i < mesh.mergeFromVert.length; i++) join(mesh.mergeFromVert[i], mesh.mergeToVert[i]);
+  for (let t = 0; t < mesh.triVerts.length; t += 3) {
+    join(mesh.triVerts[t], mesh.triVerts[t + 1]);
+    join(mesh.triVerts[t], mesh.triVerts[t + 2]);
+  }
+  const roots = new Set<number>();
+  for (const v of mesh.triVerts) roots.add(find(v));
+  return roots.size;
 }
 
 /**
