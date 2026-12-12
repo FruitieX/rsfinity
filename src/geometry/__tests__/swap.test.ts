@@ -67,6 +67,20 @@ describe("swapBase", () => {
     expect(r.solid.volume()).toBeCloseTo(expected.volume(), 0);
   });
 
+  it("counts magnet holes sealed by a low cut as enclosed voids", () => {
+    const target = makeBin(wasm, 2, 2, "magnets");
+    const donor = makeBin(wasm, 1, 1, "plain", 14, [-200, 0, 0]);
+    const r = swapBase(
+      wasm,
+      { solid: target, analysis: analyzeBin(target), cut: 1 },
+      { solid: donor, analysis: analyzeBin(donor), cut: 1 },
+    );
+    expect(r.pieces).toBe(1);
+    // 4 cells x 4 magnet holes, each now closed off by the plain foot below.
+    expect(r.voids).toBe(16);
+    expect(r.solid.genus()).toBe(-16);
+  });
+
   it("maps edge cells to edge cells", () => {
     expect([0, 1, 2, 3, 4].map((i) => mapCell(i, 5, 3))).toEqual([0, 1, 1, 1, 2]);
     expect([0, 1, 2].map((i) => mapCell(i, 3, 1))).toEqual([0, 0, 0]);

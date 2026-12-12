@@ -12,10 +12,12 @@ export class GeometryError extends Error {}
 export function toManifold(wasm: ManifoldToplevel, meshes: TriMesh[]): Manifold {
   const solids: Manifold[] = [];
   for (const m of meshes) {
-    const mesh = new wasm.Mesh({ numProp: 3, vertProperties: m.positions, triVerts: m.indices });
-    mesh.merge();
+    // merge() returns a merged copy: STL/3MF triangles don't share vertices.
+    const mesh = new wasm.Mesh({ numProp: 3, vertProperties: m.positions, triVerts: m.indices }).merge();
     try {
-      solids.push(new wasm.Manifold(mesh));
+      const raw = new wasm.Manifold(mesh);
+      solids.push(raw.removeDegenerates());
+      raw.delete();
     } catch {
       solids.forEach((s) => s.delete());
       throw new GeometryError(
